@@ -11,10 +11,10 @@ import PeopleSection from "@/features/people/PeopleSection";
 import GroupsSection from "@/features/groups/GroupsSection";
 import type {
   AuthResponse,
+  ConnectionSchedules,
   Dashboard,
   GroupMatches,
-  MatchResponse,
-  Slot,
+  SearchPerson,
   Tab
 } from "@/types";
 
@@ -56,11 +56,13 @@ export default function Home() {
   const [shareCode, setShareCode] = useState("");
   const [groupName, setGroupName] = useState("");
   const [groupCode, setGroupCode] = useState("");
-  const [activeMatches, setActiveMatches] = useState("");
-  const [matches, setMatches] = useState<Record<string, MatchResponse>>({});
+  const [connectionSchedules, setConnectionSchedules] = useState<Record<string, ConnectionSchedules>>({});
   const [groupMatches, setGroupMatches] = useState<Record<string, GroupMatches>>({});
-  const [proposing, setProposing] = useState<{ connectionId: string; to: string; slot: Slot } | null>(null);
-  const [proposalNote, setProposalNote] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchPerson[]>([]);
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [searchEpoch, setSearchEpoch] = useState(0);
+  const [activeSchedules, setActiveSchedules] = useState("");
 
   const reload = useCallback(async (authToken: string) => {
     const data = await api<Dashboard>("/dashboard", authToken);
@@ -88,6 +90,35 @@ export default function Home() {
       })
       .finally(() => setBooting(false));
   }, [reload]);
+
+  useEffect(() => {
+    const query = searchQuery.trim();
+    if (!token || query.length < 2) {
+      setSearchResults([]);
+      setSearchBusy(false);
+      return;
+    }
+
+    let active = true;
+    const timer = window.setTimeout(() => {
+      setSearchBusy(true);
+      api<{ results: SearchPerson[] }>(`/connections/search?q=${encodeURIComponent(query)}`, token)
+        .then((response) => {
+          if (active) setSearchResults(response.results);
+        })
+        .catch((error: unknown) => {
+          if (active) setNotice(error instanceof Error ? error.message : "People search failed.");
+        })
+        .finally(() => {
+          if (active) setSearchBusy(false);
+        });
+    }, 250);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery, searchEpoch, token]);
 
   const pendingCount = useMemo(
     () => (dashboard?.incomingConnections.length || 0) + (dashboard?.incomingTimeRequests.length || 0),
@@ -120,6 +151,8 @@ export default function Home() {
     try {
       await action();
       if (token) await reload(token);
+      setConnectionSchedules({});
+      setSearchEpoch((epoch) => epoch + 1);
       if (success) setNotice(success);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
@@ -159,24 +192,24 @@ export default function Home() {
       setNotice("Your free time was added.");
     }
     setScheduleEditor(null);
-    setMatches({});
+    setConnectionSchedules({});
     setGroupMatches({});
     await reload(token);
   }
 
-  async function loadMatches(connectionId: string) {
-    if (activeMatches === connectionId) {
-      setActiveMatches("");
+  async function loadSchedules(connectionId: string) {
+    if (activeSchedules === connectionId) {
+      setActiveSchedules("");
       return;
     }
-    setActiveMatches(connectionId);
-    if (matches[connectionId]) return;
-    setBusy(`matches-${connectionId}`);
+    setActiveSchedules(connectionId);
+    if (connectionSchedules[connectionId]) return;
+    setBusy(`schedules-${connectionId}`);
     try {
-      const result = await api<MatchResponse>(`/connections/${connectionId}/matches`, token);
-      setMatches((current) => ({ ...current, [connectionId]: result }));
+      const result = await api<ConnectionSchedules>(`/connections/${connectionId}/schedules`, token);
+      setConnectionSchedules((current) => ({ ...current, [connectionId]: result }));
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not find shared time.");
+      setNotice(error instanceof Error ? error.message : "Could not load this schedule.");
     } finally {
       setBusy("");
     }
@@ -214,23 +247,6 @@ export default function Home() {
       body: JSON.stringify({ code })
     }), "You've joined the group.");
     setGroupCode("");
-  }
-
-  async function sendProposal(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!proposing) return;
-    await runAction("proposal", () => api("/time-requests", token, {
-      method: "POST",
-      body: JSON.stringify({
-        connectionId: proposing.connectionId,
-        to: proposing.to,
-        startAt: proposing.slot.startAt,
-        endAt: proposing.slot.endAt,
-        note: proposalNote
-      })
-    }), "Time suggestion sent.");
-    setProposing(null);
-    setProposalNote("");
   }
 
   if (booting) {
@@ -301,19 +317,19 @@ export default function Home() {
             user={dashboard.user}
             connections={dashboard.connections}
             outgoingConnections={dashboard.outgoingConnections}
+            ownAvailability={dashboard.availability}
             token={token}
             busy={busy}
             shareCode={shareCode}
-            matches={matches}
-            activeMatches={activeMatches}
-            proposing={proposing}
-            proposalNote={proposalNote}
+            schedules={connectionSchedules}
+            searchQuery={searchQuery}
+            searchResults={searchResults}
+            searchBusy={searchBusy}
+            activeSchedules={activeSchedules}
             timeZone={timezone}
             onShareCodeChange={setShareCode}
-            onLoadMatches={loadMatches}
-            onSetProposing={(value) => { setProposing(value); setProposalNote(""); }}
-            onProposalNoteChange={setProposalNote}
-            onSendProposal={sendProposal}
+            onSearchQueryChange={setSearchQuery}
+            onLoadSchedules={loadSchedules}
             onCopyText={copyText}
             onRunAction={runAction}
           />

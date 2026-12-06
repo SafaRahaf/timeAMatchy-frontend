@@ -24,7 +24,11 @@ export function SectionTitle({
   );
 }
 
-export function PersonLine({ person }: { person: Person }) {
+export function PersonLine({
+  person
+}: {
+  person: Pick<Person, "displayName" | "username" | "role">;
+}) {
   return (
     <div className="min-w-0">
       <p className="truncate font-semibold">{person.displayName}</p>

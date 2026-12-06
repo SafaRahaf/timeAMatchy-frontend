@@ -113,10 +113,15 @@ export default function OverviewSection({
                     <div>
                       {item.from && <PersonLine person={item.from} />}
                       <p className="mt-2 text-sm font-semibold">{displayInterval(item, timezone)}</p>
+                      {item.kind === "reschedule" && (
+                        <p className="mt-1 text-xs text-neutral-300">
+                          Accepting moves your selected free-time slot to this time.
+                        </p>
+                      )}
                       {item.note && <p className="mt-1 text-xs text-neutral-500">{item.note}</p>}
                     </div>
                     <div className="flex gap-2">
-                      <button disabled={busy === item._id} onClick={() => onRunAction(item._id, () => api(`/time-requests/${item._id}`, token, { method: "PATCH", body: JSON.stringify({ decision: "accepted" }) }), "Time suggestion accepted.")} className={buttonClass}>ACCEPT</button>
+                      <button disabled={busy === item._id} onClick={() => onRunAction(item._id, () => api(`/time-requests/${item._id}`, token, { method: "PATCH", body: JSON.stringify({ decision: "accepted" }) }), item.kind === "reschedule" ? "Schedule updated and request accepted." : "Time suggestion accepted.")} className={buttonClass}>{item.kind === "reschedule" ? "ACCEPT & MOVE TIME" : "ACCEPT"}</button>
                       <button disabled={busy === item._id} onClick={() => onRunAction(item._id, () => api(`/time-requests/${item._id}`, token, { method: "PATCH", body: JSON.stringify({ decision: "rejected" }) }), "Time suggestion declined.")} className={quietButtonClass}>REJECT</button>
                     </div>
                   </div>

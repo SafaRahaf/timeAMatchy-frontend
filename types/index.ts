@@ -18,6 +18,7 @@ export type Connection = {
 export type TimeRequest = {
   _id: string;
   from?: Person;
+  kind?: "suggestion" | "reschedule";
   startAt: string;
   endAt: string;
   note: string;
@@ -45,4 +46,13 @@ export type AuthResponse = { token: string; user: Person };
 export type Slot = { startAt: string; endAt: string };
 export type MatchResponse = { otherUser: Person; matches: Slot[] };
 export type GroupMatches = { matches: Slot[]; missingAvailability: string[] };
+export type ConnectionSchedules = {
+  otherUser: Person;
+  availability: AvailabilityItem[];
+  myAvailability: AvailabilityItem[];
+  matches: Slot[];
+};
+export type SearchPerson = Omit<Person, "shareCode"> & {
+  connectionStatus: "connected" | "incoming" | "outgoing" | null;
+};
 export type Tab = "home" | "schedule" | "people" | "groups";
